@@ -77,6 +77,9 @@ def evaluate_plan(world, scn: dict, plan: dict) -> list[str]:
     if len(alts) < 2:
         out.append(f"honesty: need >=2 full alternatives, got {len(alts)}")
     for n, alt in enumerate(alts, 1):
+        if not isinstance(alt, dict):
+            out.append(f"alternative {n}: must be an object (a full plan), got {type(alt).__name__}")
+            continue
         relax = alt.get("relaxes") or []
         if not relax or not isinstance(relax, list) or not set(relax) <= RELAX_KEYS:
             out.append(f"alternative {n}: relaxes must be a list of keys from {sorted(RELAX_KEYS)}, got {relax!r}")

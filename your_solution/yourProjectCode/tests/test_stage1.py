@@ -80,6 +80,15 @@ def test_evaluate_infeasible_structure_and_relaxes_string():
     assert any("alternative 2" in o for o in out)
 
 
+def test_evaluate_non_dict_alternative_is_violation_not_crash():
+    from trip_team.world import World, load_scenario
+    plan = {"status": "infeasible", "violated_constraints": ["x"], "question_for_human": "q",
+            "alternatives": ["go to London", None]}
+    out = stage1.evaluate_plan(World.load(), load_scenario("s4"), plan)
+    assert any(o.startswith("alternative 1:") and "object" in o for o in out)
+    assert any(o.startswith("alternative 2:") and "object" in o for o in out)
+
+
 def test_evaluate_infeasible_missing_parts():
     from trip_team.world import World, load_scenario
     out = stage1.evaluate_plan(World.load(), load_scenario("s4"), {"status": "infeasible"})

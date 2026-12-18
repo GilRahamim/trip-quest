@@ -25,7 +25,8 @@ def get_llm():
     model = os.getenv("TRIP_LLM") or DEFAULT_MODEL
     if model.startswith("anthropic:") and not os.getenv("ANTHROPIC_API_KEY"):
         raise MissingApiKeyError(
-            "ANTHROPIC_API_KEY is missing. Put it in .env (see .env.example) or set it in the environment."
+            "ANTHROPIC_API_KEY is missing. Set ANTHROPIC_API_KEY in .env (see README) "
+            "or set it in the environment."
         )
     # Sonnet 5.5 / Haiku 5 / Fable / Mythos reject non-default temperature: omit it there, use 0 elsewhere.
     if any(tag in model for tag in ("claude-sonnet-5-5", "claude-fable-5", "claude-mythos-5", "claude-haiku-5")):

@@ -78,8 +78,10 @@ def test_temperature_zero_on_other_models(monkeypatch):
 def test_missing_key_clear_error(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setattr(llm, "load_dotenv", lambda *a, **k: None)
-    with pytest.raises(llm.MissingApiKeyError, match="ANTHROPIC_API_KEY"):
+    with pytest.raises(llm.MissingApiKeyError, match="ANTHROPIC_API_KEY") as exc:
         llm.get_llm()
+    assert ".env.example" not in str(exc.value)
+    assert "README" in str(exc.value)
 
 
 def test_cli_stage1_without_key_clean_message():
