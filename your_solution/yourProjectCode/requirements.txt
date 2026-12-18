@@ -1,0 +1,6 @@
+langgraph
+langchain
+langchain-anthropic
+pydantic>=2
+python-dotenv
+pytest
