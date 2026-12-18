@@ -1,0 +1,51 @@
+[
+  {
+    "step": 1,
+    "agent": "travel_agent",
+    "action": "propose",
+    "summary": "מתחיל את s3: נועה, דנה, איתי, רן, יעל, 2027-03-21 עד 2027-03-25, תקציב 30000. חלוקה: logistics לתחבורה ולינה, itinerary לפעילויות, מנוע הכללים בודק כל הצעה",
+    "round": 1
+  },
+  {
+    "step": 2,
+    "agent": "travel_agent",
+    "action": "propose",
+    "summary": "סינון יעדים במנוע הכללים: ETH מותר (מינימום 6240); ATH חסום (הדרכון של יעל תקף עד 2027-05-20, ובאתונה צריך תוקף עד 2027-06-25 לפחות); LON מותר (מינימום 21305)",
+    "round": 1
+  },
+  {
+    "step": 3,
+    "agent": "travel_agent",
+    "action": "propose",
+    "summary": "נבחר היעד ETH: ETH (אילת) היא הזולה ביותר, עם מינימום של 6,240 ₪ מתוך תקציב של 30,000 ₪, ונשאר מקום רב לפעילויות; היא גם מתאימה לתקציב האישי של רן (6,000 ₪, מינימום 1,000 ₪) ולרצונות של נועה (שקט, טבע).",
+    "round": 1
+  },
+  {
+    "step": 4,
+    "agent": "logistics",
+    "action": "propose",
+    "summary": "תחבורה: T-ETH-B1 ב-2027-03-21 (5 מטיילים); T-ETH-B2 ב-2027-03-25 (5 מטיילים). לינה: H-ETH-1 double: נועה, דנה; H-ETH-2 single: איתי; H-ETH-3 double: רן, יעל",
+    "round": 1
+  },
+  {
+    "step": 5,
+    "agent": "travel_agent",
+    "action": "approve",
+    "summary": "מנוע הכללים אישר את הלוגיסטיקה ב-ETH. מעטפת לפעילויות: 21680 לקבוצה; רן: 5000",
+    "round": 1
+  },
+  {
+    "step": 6,
+    "agent": "itinerary",
+    "action": "propose",
+    "summary": "16 פעילויות ב-5 ימים: A-ETH-01, A-ETH-04, A-ETH-06, A-ETH-10, A-ETH-02, A-ETH-07, A-ETH-08",
+    "round": 1
+  },
+  {
+    "step": 7,
+    "agent": "travel_agent",
+    "action": "approve",
+    "summary": "מנוע הכללים אישר את התוכנית המלאה ל-ETH בלי הפרות. סה\"כ 17970 מתוך 30000",
+    "round": 1
+  }
+]

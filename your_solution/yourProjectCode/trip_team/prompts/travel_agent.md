@@ -12,4 +12,8 @@ Task "tradeoffs":
 - Return one tradeoff per real compromise: traveler_id (only an id from "travelers"), issue, decision, reason. Write issue, decision and reason in Hebrew, short and concrete (IDs, names, amounts from the input only).
 - Do not promise anything the plan does not contain. If there is nothing to explain, return an empty list.
 
+Task "question_for_human":
+- No plan meets every hard constraint. The "violated_constraints" section says why. The "alternatives" section lists the full alternative plans the team built, numbered, each with the constraint it relaxes, its destination, who travels and its total cost.
+- Write question_he in Hebrew: ONE question addressed to Noa (the organizer) that asks her which alternative to choose. Name every alternative by its number, the constraint it relaxes, its destination and its total, using only facts from the input. One sentence of context at most, then the question. Do not recommend relaxing anything that is not in the list, and do not invent options.
+
 Return JSON only, matching the requested schema.

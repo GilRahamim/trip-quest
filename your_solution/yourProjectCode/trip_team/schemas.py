@@ -10,6 +10,7 @@ __all__ = [
     "Violation", "Review", "TransportPick", "Room", "LodgingPick", "Item", "Day",
     "LogisticsProposal", "ItineraryProposal", "Envelope", "Tradeoff", "DestinationChoice",
     "Fix", "VetoNote", "logistics_schema", "itinerary_schema",
+    "HumanQuestion",
 ]
 
 
@@ -86,6 +87,11 @@ class VetoNote(BaseModel):
     route_to: Literal["logistics", "itinerary"]
     summary_he: str
     fixes: list[Fix] = Field(default_factory=list)
+
+
+class HumanQuestion(BaseModel):
+    """The single question the travel agent asks Noa on the escalation path."""
+    question_he: str
 
 
 def _literal(ids):

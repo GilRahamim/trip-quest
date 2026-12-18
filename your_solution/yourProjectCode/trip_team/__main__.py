@@ -77,6 +77,35 @@ def _cmd_agent(args) -> int:
     return 0
 
 
+def _cmd_run(args) -> int:
+    """Run the team on each scenario; write trip_plan_<sid>.json + trace_<sid>.json together.
+    A scenario whose escalation fails writes nothing (never a partial or broken file)."""
+    import json
+    from trip_team import paths
+    from trip_team.agents import travel_agent
+    sids = ["s1", "s2", "s3", "s4"] if args.all else args.sids
+    if not sids:
+        print("error: give scenario ids or --all", file=sys.stderr)
+        return 2
+    out_dir = paths.OUTPUTS_DIR
+    out_dir.mkdir(parents=True, exist_ok=True)
+    failed = 0
+    for sid in sids:
+        try:
+            plan, events = travel_agent.run_scenario(sid)
+        except travel_agent.EscalationError as e:
+            print(f"== {sid}: ESCALATION FAILED, nothing written: {e}", file=sys.stderr)
+            failed += 1
+            continue
+        for name, data in ((f"trip_plan_{sid}.json", plan), (f"trace_{sid}.json", events)):
+            (out_dir / name).write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+                                        encoding="utf-8")
+        actions = [e.get("action") for e in events]
+        print(f"== {sid}: status={plan.get('status')}, {len(events)} trace events, "
+              f"veto={actions.count('veto')}, escalate={actions.count('escalate')}")
+    return 1 if failed else 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="trip_team")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -100,6 +129,11 @@ def main(argv=None) -> int:
     p.add_argument("--input", required=True)
     p.add_argument("--output", required=True)
     p.set_defaults(func=_cmd_agent)
+
+    p = sub.add_parser("run", help="run the agent team on scenarios and write outputs")
+    p.add_argument("sids", nargs="*")
+    p.add_argument("--all", action="store_true")
+    p.set_defaults(func=_cmd_run)
 
     for stream in (sys.stdout, sys.stderr):  # Hebrew-safe on redirected Windows output
         if hasattr(stream, "reconfigure"):

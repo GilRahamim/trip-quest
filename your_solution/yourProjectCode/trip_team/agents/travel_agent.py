@@ -15,10 +15,11 @@ from pydantic import BaseModel, create_model
 
 from trip_team import candidates, rules_engine
 from trip_team.agents import default_proposer, itinerary as itinerary_mod, logistics as logistics_mod
-from trip_team.checks import Violation, soft_wishes
+from trip_team.checks import Violation, check_plan, soft_wishes
 from trip_team.costs import CATEGORIES, plan_cost
 from trip_team.llm import AgentOutputError
-from trip_team.schemas import DestinationChoice, Fix, Tradeoff, VetoNote
+from trip_team.schemas import DestinationChoice, Fix, HumanQuestion, Tradeoff, VetoNote
+from trip_team.screening import screen
 from trip_team.trace import Trace
 from trip_team.world import World, trip_dates
 
@@ -87,6 +88,25 @@ def write_veto(world: World, scn: dict, dest: str, violations: list[Violation], 
     user = _sections(violations=[v.model_dump() for v in violations], proposal=_dump(proposal),
                      candidates=_city_ids(world, dest))
     return proposer((PROMPTS / "veto_note.md").read_text(encoding="utf-8"), user, VetoNote)
+
+
+def write_question(world: World, scn: dict, violated: list[str], alternatives: list[dict], *,
+                   proposer=None) -> str:
+    """LLM writes the one question to Noa, naming the alternatives the team built (escalation)."""
+    proposer = proposer or default_proposer
+    user = _sections(task="question_for_human", violated_constraints=list(violated),
+                     alternatives=_alternatives_brief(scn, alternatives))
+    out = proposer((PROMPTS / "travel_agent.md").read_text(encoding="utf-8"), user, HumanQuestion)
+    return _dump(out)["question_he"]
+
+
+def _alternatives_brief(scn: dict, alternatives: list[dict]) -> list[dict]:
+    names = {t["id"]: t["name"] for t in scn["travelers"]}
+    return [{"number": n, "relaxes": a["relaxes"], "destination": a["destination"],
+             "travelers": [names.get(i, i) for i in a["traveler_ids"]],
+             "not_traveling": [names[i] for i in names if i not in a["traveler_ids"]],
+             "total_ils": a["budget"]["total"], "group_budget_ils": scn.get("group_budget_ils")}
+            for n, a in enumerate(alternatives, 1)]
 
 
 # ---------------------------------------------------------------- guards (code, no LLM)
@@ -169,6 +189,7 @@ class Agents:
     itinerary: Callable = field(default_factory=itinerary_agent)
     tradeoffs: Callable = write_tradeoffs                # (world, scn, wishes, decisions) -> list[Tradeoff]
     veto_note: Callable = write_veto                     # (world, scn, dest, violations, proposal) -> VetoNote
+    question: Callable = write_question                  # (world, scn, violated, alternatives) -> str
 
 
 @dataclass
@@ -468,3 +489,182 @@ def build(world: World, scn: dict, relax: set[str], travelers: list[str], trace:
     # invoke runs the graph to END; recursion_limit caps node steps (a safety net only).
     final = graph.invoke(state, {"recursion_limit": RECURSION_LIMIT})
     return BuildResult(**final["result"])
+
+
+# ---------------------------------------------------------------- escalation (spec D8)
+
+RELAX_ORDER = ("budget", "passport", "abroad_only", "everyone_travels")
+# Violation codes each relax key waives (everyone_travels works through blocking travelers).
+WAIVES = {"budget": {"budget", "personal_budget"}, "passport": {"passport"},
+          "abroad_only": {"abroad_only"}, "everyone_travels": {"everyone_travels"}}
+MAX_ALTERNATIVES = 3  # D8: stop at 2 successful alternatives, 3 when the third is available
+CODE_DIR = Path(__file__).resolve().parents[2]
+
+
+class EscalationError(Exception):
+    """The escalation path could not produce >= 2 alternatives that pass under their relaxes.
+    Nothing is written in that case."""
+
+
+def _subset_travelers(world: World, scn: dict, relax) -> Optional[list[str]]:
+    """everyone_travels: all travelers minus the blocking travelers of the best screen, i.e. the
+    cheapest destination that becomes allowed once its blocking travelers stay home."""
+    base = frozenset(relax) - {"everyone_travels"}
+    everyone = [t["id"] for t in scn["travelers"]]
+    best = None
+    for s in rules_engine.screen_destinations(world, scn, base):
+        if s.allowed or not s.blocking_travelers:
+            continue
+        subset = [i for i in everyone if i not in s.blocking_travelers]
+        if not subset:
+            continue
+        sub = {x.dest: x for x in screen(world, scn, base, subset)}
+        if sub[s.dest].allowed and (best is None or sub[s.dest].min_total < best[0]):
+            best = (sub[s.dest].min_total, subset)
+    return best[1] if best else None
+
+
+def _travelers_for(world: World, scn: dict, relax) -> Optional[list[str]]:
+    if "everyone_travels" in relax:
+        return _subset_travelers(world, scn, relax)
+    return [t["id"] for t in scn["travelers"]]
+
+
+def _relax_opens(world: World, scn: dict, relax, main_violations: list, screens: list) -> bool:
+    """A relax set is worth a build only if every key in it waives something that really blocks
+    (in the main build's violations or the screening) and some destination opens under it."""
+    codes = {v.code for v in main_violations} | {b.code for s in screens for b in s.blockers}
+    if any(k != "everyone_travels" and not (WAIVES[k] & codes) for k in relax):
+        return False
+    travelers = _travelers_for(world, scn, relax)
+    if travelers is None:
+        return False
+    return any(s.allowed for s in screen(world, scn, frozenset(relax), travelers))
+
+
+def _relax_he(relax) -> str:
+    return "+".join(relax)
+
+
+def _build_alternative(world: World, scn: dict, relax: tuple, main_violations: list, agents: Agents,
+                       trace: Trace) -> Optional[dict]:
+    """One full build under `relax`, with its own Trace whose events are appended to `trace` in
+    the order they happened. The result is re-checked against the FULL scenario under its
+    relaxes before it counts; a plan that fails is dropped (None)."""
+    travelers = _travelers_for(world, scn, relax)
+    if travelers is None:
+        return None
+    own = Trace()
+    out = [i for i in (t["id"] for t in scn["travelers"]) if i not in travelers]
+    own.add("travel_agent", "propose",
+            f"מנסה חלופה שמשחררת {_relax_he(relax)}" + (f" (בלי {_names(scn, out)})" if out else "")
+            + ": בנייה מלאה מחדש", 1)
+    res = build(world, scn, set(relax), travelers, own, agents)
+    alt = None
+    if res.ok:
+        cand = dict(res.plan, scenario_id=scn["scenario_id"], relaxes=list(relax))
+        problems = check_plan(world, scn, cand, frozenset(relax))
+        if problems:
+            import sys
+            print(f"warning: alternative {list(relax)} dropped, fails on the full scenario: "
+                  + "; ".join(f"{v.code}: {v.message_he}" for v in problems), file=sys.stderr)
+        else:
+            alt = cand
+            last = max(e["round"] for e in own.events)
+            names = _names(scn, alt["traveler_ids"])
+            own.add("travel_agent", "propose",
+                    f'חלופה: משחררת {_relax_he(relax)}: {alt["destination"]} עם {names}, '
+                    f'סה"כ {alt["budget"]["total"]} מתוך {scn["group_budget_ils"]}', last)
+    trace.extend(own)
+    return alt
+
+
+def fallback_question(scn: dict, alternatives: list[dict]) -> str:
+    opts = "; ".join(f'{n}) משחררת {_relax_he(a["relaxes"])}: {a["destination"]} '
+                     f'({_names(scn, a["traveler_ids"])}), סה"כ {a["budget"]["total"]}'
+                     for n, a in enumerate(alternatives, 1))
+    return f"נועה, אין תוכנית שעומדת בכל האילוצים. איזו חלופה את בוחרת: {opts}?"
+
+
+def _ask_noa(world: World, scn: dict, violated: list[str], alternatives: list[dict], agents: Agents) -> str:
+    try:
+        q = agents.question(world, scn, violated, alternatives)
+    except AgentOutputError:
+        q = None
+    return q.strip() if isinstance(q, str) and q.strip() else fallback_question(scn, alternatives)
+
+
+def _relax_options() -> tuple[list[tuple], list[tuple]]:
+    """Single keys in D8 order, and combinations (tried only if singles give < 2)."""
+    from itertools import combinations
+    singles = [(k,) for k in RELAX_ORDER]
+    combos = [c for n in range(2, len(RELAX_ORDER) + 1) for c in combinations(RELAX_ORDER, n)]
+    return singles, combos
+
+
+def _caching_proposer(cache_root: Path):
+    """Real-LLM proposer that keeps every prompt/output under runs/<sid>/<ts>/<nn>_<schema>."""
+    from itertools import count
+
+    from trip_team.llm import structured
+    n = count(1)
+
+    def proposer(system, user, schema):
+        return structured(schema, system, user, cache_dir=cache_root / f"{next(n):02d}_{schema.__name__}")
+    return proposer
+
+
+def default_agents(sid: str) -> Agents:
+    """LLM agents for a live run, with prompt/output caches under runs/ (git-ignored)."""
+    from datetime import datetime
+    from functools import partial
+    p = _caching_proposer(CODE_DIR / "runs" / sid / datetime.now().strftime("%Y%m%d-%H%M%S"))
+    return Agents(choose=partial(choose_destination_llm, proposer=p),
+                  logistics=logistics_agent(p), itinerary=itinerary_agent(p),
+                  tradeoffs=partial(write_tradeoffs, proposer=p),
+                  veto_note=partial(write_veto, proposer=p),
+                  question=partial(write_question, proposer=p))
+
+
+def run_scenario(sid: str, agents: Optional[Agents] = None) -> tuple[dict, list[dict]]:
+    """Run one scenario end to end: main build with no relax; if it cannot finish (or no
+    destination is allowed), escalate and build alternatives (D8). Returns (trip_plan, trace)."""
+    from trip_team.stage1 import evaluate_plan
+    from trip_team.world import load_scenario
+    world, scn = World.load(), load_scenario(sid)
+    agents = agents or default_agents(sid)
+    trace = Trace()
+    everyone = [t["id"] for t in scn["travelers"]]
+    res = build(world, scn, set(), everyone, trace, agents)
+    if res.ok:
+        return res.plan, trace.events
+
+    rnd = max(e["round"] for e in trace.events)
+    violated = list(dict.fromkeys(v.message_he for v in res.violations)) or \
+        ["לא נמצאה תוכנית שעומדת בכל האילוצים בתוך 3 סבבים"]
+    trace.add("travel_agent", "escalate",
+              "אין תוכנית שעומדת בכל האילוצים: " + "; ".join(violated) + ". בונה חלופות לנועה", rnd)
+
+    screens = rules_engine.screen_destinations(world, scn, set())
+    alts: list[dict] = []
+    singles, combos = _relax_options()
+    for options, limit in ((singles, MAX_ALTERNATIVES), (combos, 2)):
+        for relax in options:
+            if len(alts) >= limit:
+                break
+            if not _relax_opens(world, scn, relax, res.violations, screens):
+                continue  # a relax that changes nothing is skipped
+            alt = _build_alternative(world, scn, relax, res.violations, agents, trace)
+            if alt is not None:
+                alts.append(alt)
+    if len(alts) < 2:
+        raise EscalationError(f"{sid}: only {len(alts)} alternative(s) pass under their relaxes (need 2)")
+
+    question = _ask_noa(world, scn, violated, alts, agents)
+    plan = {"scenario_id": scn["scenario_id"], "status": "infeasible", "violated_constraints": violated,
+            "question_for_human": question, "alternatives": alts}
+    problems = evaluate_plan(world, scn, plan)
+    if problems:
+        raise EscalationError(f"{sid}: infeasible plan fails validation: {problems}")
+    trace.add("travel_agent", "escalate", f"שאלה לנועה: {question}", rnd)
+    return plan, trace.events
