@@ -1,0 +1,159 @@
+```json
+{
+  "scenario_id": "s3",
+  "status": "feasible",
+  "destination": "ETH",
+  "traveler_ids": ["noa", "dana", "itai", "ran", "yael"],
+  "transport": [
+    {
+      "transport_id": "T-ETH-F1",
+      "date": "2027-03-21",
+      "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+    },
+    {
+      "transport_id": "T-ETH-R2",
+      "date": "2027-03-25",
+      "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+    }
+  ],
+  "lodging": [
+    {
+      "hotel_id": "H-ETH-1",
+      "check_in": "2027-03-21",
+      "check_out": "2027-03-25",
+      "rooms": [
+        {
+          "room_type": "double",
+          "traveler_ids": ["noa", "dana"]
+        }
+      ]
+    },
+    {
+      "hotel_id": "H-ETH-2",
+      "check_in": "2027-03-21",
+      "check_out": "2027-03-25",
+      "rooms": [
+        {
+          "room_type": "double",
+          "traveler_ids": ["itai", "ran"]
+        },
+        {
+          "room_type": "single",
+          "traveler_ids": ["yael"]
+        }
+      ]
+    }
+  ],
+  "days": [
+    {
+      "date": "2027-03-21",
+      "items": [
+        {
+          "activity_id": "A-ETH-06",
+          "start": "12:00",
+          "end": "13:30",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        },
+        {
+          "activity_id": "A-ETH-04",
+          "start": "17:00",
+          "end": "19:00",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        },
+        {
+          "activity_id": "A-ETH-07",
+          "start": "20:30",
+          "end": "23:30",
+          "traveler_ids": ["itai", "ran", "yael"]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-22",
+      "items": [
+        {
+          "activity_id": "A-ETH-01",
+          "start": "09:00",
+          "end": "12:00",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        },
+        {
+          "activity_id": "A-ETH-08",
+          "start": "15:00",
+          "end": "17:00",
+          "traveler_ids": ["noa", "dana"]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-23",
+      "items": [
+        {
+          "activity_id": "A-ETH-02",
+          "start": "08:00",
+          "end": "13:00",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        },
+        {
+          "activity_id": "A-ETH-10",
+          "start": "21:00",
+          "end": "23:30",
+          "traveler_ids": ["itai", "ran", "yael"]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-24",
+      "items": [
+        {
+          "activity_id": "A-ETH-06",
+          "start": "13:00",
+          "end": "14:30",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-25",
+      "items": []
+    }
+  ],
+  "documents": [],
+  "tradeoffs": [
+    {
+      "traveler_id": "noa",
+      "issue": "נועה רוצה שקט ואיתי רוצה חיי לילה",
+      "decision": "נועה ודנה במלון השקט ET H-ETH-1 בחוף, איתי, רן ויעל ב-H-ETH-2 שליד הטיילת",
+      "reason": "כל אחד ישן בסביבה שמתאימה לו, והעלות נשארת בתקציב"
+    },
+    {
+      "traveler_id": "dana",
+      "issue": "דנה לא יכולה לעלות על יותר מ-10 מדרגות",
+      "decision": "בלי המצפה התת-ימי (40 מדרגות), ורק מלונות ופעילויות עד 8 מדרגות",
+      "reason": "המלונות שנבחרו (0 ו-4 מדרגות) והפעילויות (עד 8 מדרגות) עומדים במגבלה"
+    },
+    {
+      "traveler_id": "yael",
+      "issue": "הדרכון של יעל פג ב-20 במאי 2027, פחות מ-3 חודשים אחרי היציאה",
+      "decision": "לא נבחרו אתונה (שנגן) ולונדון, ונבחרה אילת (יעד בארץ)",
+      "reason": "באתונה הדרכון חייב להיות תקף עד 25 ביוני 2027 לפחות, ולונדון דורשת אישור ETA ותעופה יקרה מאוד"
+    },
+    {
+      "traveler_id": "ran",
+      "issue": "לרן תקציב אישי של 6,000 ש\"ח",
+      "decision": "רן חולק חדר כפול ב-H-ETH-2, ובוחר בפעילויות במחיר בינוני",
+      "reason": "החלק של רן בכל ההוצאות (טיסות, לינה ופעילויות) הוא כ-2,825 ש\"ח, מתחת לתקציב האישי"
+    }
+  ],
+  "budget": {
+    "total": 15445,
+    "by_category": {
+      "transport": 2800,
+      "lodging": 8400,
+      "activities": 4245,
+      "documents": 0,
+      "local_transport": 0
+    }
+  }
+}
+```

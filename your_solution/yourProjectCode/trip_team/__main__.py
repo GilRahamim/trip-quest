@@ -37,15 +37,16 @@ def main(argv=None) -> int:
     p.add_argument("--all", action="store_true")
     p.set_defaults(func=_cmd_screen)
 
+    for stream in (sys.stdout, sys.stderr):  # Hebrew-safe on redirected Windows output
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     args = parser.parse_args(argv)
+    from trip_team.llm import MissingApiKeyError
     try:
         return args.func(args)
-    except Exception as e:  # noqa: BLE001 - clean CLI message for known config errors
-        from trip_team.llm import MissingApiKeyError
-        if isinstance(e, MissingApiKeyError):
-            print(f"error: {e}", file=sys.stderr)
-            return 2
-        raise
+    except MissingApiKeyError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":
