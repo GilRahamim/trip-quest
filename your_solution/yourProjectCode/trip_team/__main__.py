@@ -56,6 +56,18 @@ def _cmd_agent(args) -> int:
         from trip_team.checks import Violation
         feedback = [Violation(**v) for v in data.get("feedback", [])]
         out = logistics.propose(world, scn, data["destination"], travelers, feedback)
+    elif args.agent == "itinerary":
+        from trip_team import rules_engine
+        from trip_team.agents import itinerary
+        from trip_team.checks import Violation
+        from trip_team.schemas import Envelope, ItineraryProposal, LogisticsProposal
+        dest = data["destination"]
+        logi = LogisticsProposal(**data["logistics"])
+        env = (Envelope(**data["envelope"]) if data.get("envelope")
+               else rules_engine.envelope(world, scn, dest, logi))
+        feedback = [Violation(**v) for v in data.get("feedback", [])]
+        previous = ItineraryProposal(**data["previous"]) if data.get("previous") else None
+        out = itinerary.propose(world, scn, dest, travelers, logi, env, feedback, previous=previous)
     else:
         print(f"error: agent {args.agent!r} is not available yet", file=sys.stderr)
         return 2
