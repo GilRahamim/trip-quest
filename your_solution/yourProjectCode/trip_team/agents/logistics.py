@@ -70,12 +70,12 @@ def _user_message(world: World, scn: dict, dest: str, travelers: list[str], feed
 
 
 def propose(world: World, scn: dict, dest: str, travelers: list[str], feedback: list[Violation],
-            *, proposer=None) -> LogisticsProposal:
+            *, proposer=None, previous: LogisticsProposal | None = None) -> LogisticsProposal:
     """First proposal, or a revision when `feedback` holds the rules engine's violations."""
     proposer = proposer or (lambda system, user, schema: structured(schema, system, user))
     system = PROMPT.read_text(encoding="utf-8")
     schema = logistics_schema(world, dest)
-    user = _user_message(world, scn, dest, travelers, feedback, None)
+    user = _user_message(world, scn, dest, travelers, feedback, previous)
     result = proposer(system, user, schema)
     gaps = _gaps(world, scn, travelers, result)
     if not gaps:
