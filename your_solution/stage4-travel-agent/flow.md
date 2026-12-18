@@ -35,7 +35,7 @@ flowchart TD
     ASM --> FEAS["trip_plan feasible + trace"]
     STOP --> ESC["escalate<br/>violated_constraints"]
     ESC --> ALT["לכל מפתח relax לפי הסדר:<br/>budget, passport, abroad_only, everyone_travels<br/>בנייה מלאה מחדש באותו גרף, מסבב 1"]
-    ALT --> RECHECK{"החלופה עוברת את התרחיש המלא<br/>תחת ה-relaxes שלה?"}
+    ALT --> RECHECK{"הבנייה הסתיימה והחלופה עוברת את התרחיש המלא<br/>תחת ה-relaxes שלה?"}
     RECHECK -->|"כן"| KEEP["נשמרת כחלופה"]
     RECHECK -->|"לא"| DROP["נזרקת"]
     KEEP --> ENOUGH{"לפחות 2 חלופות?"}
@@ -48,4 +48,5 @@ flowchart TD
 הערות:
 - הקשת `choose_destination` → `stop` קיימת בקוד (`after_choose`), אבל בפועל הצומת תמיד בוחר יעד מותר, ולכן היא לא מצוירת.
 - חלופות נבנות קודם ממפתח אחד. רק אם יש פחות מ-2, הקוד מנסה צירופים של מפתחות. מפתח שלא משחרר שום דבר שחוסם באמת לא נבנה בכלל.
+- עוצרים אחרי 3 חלופות (`MAX_ALTERNATIVES`). בנייה של חלופה שנעצרת באמצע לא כותבת `escalate` נוסף, היא פשוט נזרקת.
 - ב-s4 הסינון לא השאיר אף יעד, ולכן הבנייה הראשית עצרה ב-`screen` בלי להפעיל אף סוכן, ונבנו 3 חלופות: `budget` (LON), `passport` (ATH), `abroad_only` (ETH).

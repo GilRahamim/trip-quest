@@ -55,5 +55,5 @@ Return JSON only, matching the requested schema.
 ## איך הסוכנים מדברים
 - `logistics` ו-`itinerary` לא מכירים זה את זה ולא קוראים זה לזה. כל אחד הוא פונקציה שהגרף קורא לה, וכל קלט שלו נבנה על ידי סוכן הנסיעות.
 - ההודעות הן סכמות מוגדרות (Pydantic): `LogisticsProposal`, `ItineraryProposal`, `DestinationChoice`, `VetoNote`, `Tradeoff`, `HumanQuestion`. שדות המזהים בהצעות של המומחים הם `Literal` של המזהים של עיר היעד בלבד, כך שמזהה ממוצא לא עובר את הסכמה.
-- כל הודעה נכתבת ל-trace ברגע שהיא קורית, על ידי הצומת שפועל: הצעה (`propose`), פסילה (`veto`), החזרה ותיקון (`revise`), אישור (`approve`) ופנייה לנועה (`escalate`). מנוע החוקים לא מופיע ב-trace כסוכן: ההחלטות שלו נרשמות כ-`approve` או `veto` של סוכן הנסיעות.
+- כל הודעה נכתבת ל-trace ברגע שהיא קורית, על ידי הצומת שפועל: הצעה (`propose`), פסילה (`veto`), החזרה ותיקון (`revise`), אישור (`approve`) ופנייה לנועה (`escalate`). מנוע החוקים לא מופיע ב-trace כסוכן: ההחלטות שלו נרשמות כ-`approve` או `veto` של סוכן הנסיעות. (בטקסט של אירועי ה-trace שהקוד כותב הוא נקרא "מנוע הכללים": זה אותו מנוע.)
 - הקבצים ב-`your_solution/outputs/` נכתבו מהרצה אחת של `python -m trip_team run --all` עם `claude-sonnet-5-5`, ולא נערכו ידנית.
