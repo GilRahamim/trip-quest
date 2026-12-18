@@ -44,6 +44,27 @@ def _cmd_check(args) -> int:
     return 0
 
 
+def _cmd_agent(args) -> int:
+    import json
+    from pathlib import Path
+    from trip_team.world import World, load_scenario
+    data = json.loads(Path(args.input).read_text(encoding="utf-8"))
+    world, scn = World.load(), load_scenario(data["scenario_id"])
+    travelers = data.get("travelers") or [t["id"] for t in scn["travelers"]]
+    if args.agent == "logistics":
+        from trip_team.agents import logistics
+        from trip_team.checks import Violation
+        feedback = [Violation(**v) for v in data.get("feedback", [])]
+        out = logistics.propose(world, scn, data["destination"], travelers, feedback)
+    else:
+        print(f"error: agent {args.agent!r} is not available yet", file=sys.stderr)
+        return 2
+    Path(args.output).write_text(json.dumps(out.model_dump(), ensure_ascii=False, indent=2),
+                                 encoding="utf-8")
+    print(f"wrote {args.output}")
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="trip_team")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -61,6 +82,12 @@ def main(argv=None) -> int:
     p.add_argument("--input", required=True)
     p.add_argument("--output", required=True)
     p.set_defaults(func=_cmd_check)
+
+    p = sub.add_parser("agent", help="run one specialist agent alone on a test input")
+    p.add_argument("agent", choices=["logistics", "itinerary"])
+    p.add_argument("--input", required=True)
+    p.add_argument("--output", required=True)
+    p.set_defaults(func=_cmd_agent)
 
     for stream in (sys.stdout, sys.stderr):  # Hebrew-safe on redirected Windows output
         if hasattr(stream, "reconfigure"):
