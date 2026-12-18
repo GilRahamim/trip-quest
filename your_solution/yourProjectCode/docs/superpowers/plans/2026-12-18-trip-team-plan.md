@@ -20,7 +20,7 @@
 - Grounding: an ID that is not in `instructions_and_data/data/` must never reach a `trip_plan`. `budget` and `documents` are computed in code, never written by an LLM.
 - Trace: events are appended at the moment they happen, by the graph. Never synthesize, reorder or "pad" the trace (e.g. a fake veto). `round` ∈ 1..3.
 - Language: docs and every `*_he` / `summary` / `issue` / `decision` / `reason` / `question_for_human` text in Hebrew. Code, identifiers and commits in English. Answer Gil in Hebrew.
-- Tests: `pytest -q` green and `python -m trip_team.secrets_check` clean before every commit.
+- Tests: `pytest -q` green, `python -m trip_team.secrets_check` clean, and `python -m trip_team.docs_check` exit 0 before every commit.
 
 ## Review Focus
 
@@ -51,13 +51,13 @@
         ├── trip_team/
         │   ├── __init__.py  __main__.py (CLI)  paths.py  world.py
         │   ├── costs.py  checks.py  screening.py  candidates.py
-        │   ├── schemas.py  trace.py  llm.py  secrets_check.py  rules_engine.py
+        │   ├── schemas.py  trace.py  llm.py  secrets_check.py  docs_check.py  rules_engine.py
         │   ├── stage1.py
         │   ├── agents/{logistics.py,itinerary.py,travel_agent.py}
         │   └── prompts/{single_agent.md,logistics.md,itinerary.md,travel_agent.md,veto_note.md}
         └── tests/ (test_world, test_costs_checks, test_screening, test_candidates,
                     test_rules_engine, test_logistics, test_itinerary, test_graph,
-                    test_escalation, test_secrets) + tests/fixtures/
+                    test_escalation, test_secrets, test_docs_check) + tests/fixtures/
 ```
 
 ---
@@ -65,7 +65,7 @@
 ### Task 1: Repo, scaffold, world loader, secrets check
 
 **Files:**
-- Create: `your_solution/yourProjectCode/{requirements.txt,pyproject.toml,.env.example,.gitignore}`, `trip_team/{__init__.py,paths.py,world.py,secrets_check.py}`, `tests/{test_world.py,test_secrets.py}`
+- Create: `your_solution/yourProjectCode/{requirements.txt,pyproject.toml,.env.example,.gitignore}`, `trip_team/{__init__.py,paths.py,world.py,secrets_check.py,docs_check.py}`, `tests/{test_world.py,test_secrets.py,test_docs_check.py}`
 - Copy in from this kit: `CLAUDE.md` + `.claude/` → repo root, `your_solution/yourProjectCode/docs/` → same path
 
 **Interfaces:**
@@ -73,14 +73,15 @@
 - Produces: `world.World` (frozen dataclass): `rules: dict`, `transport: dict[str,dict]`, `hotels: dict[str,dict]`, `acts: dict[str,dict]`. `World.load() -> World`. `load_scenario(sid: str) -> dict`.
 - Produces: helpers in `world.py`: `d(s: str) -> date`, `dow(date) -> str` (`'sun'`..`'sat'`), `tmin(hhmm: str) -> int`, `hhmm(minutes: int) -> str`, `add_months(date, n) -> date` (same algorithm as the validator), `trip_dates(scn) -> list[date]` (5 dates), `hours_for(act: dict, day: str) -> tuple[str,str]`.
 - Produces: `python -m trip_team.secrets_check` → exit 1 listing `path:line:pattern` for tracked text files matching `sk-ant-[\w-]{20,}`, `sk-[\w]{20,}`, `AIza[\w-]{30,}`, `gh[pousr]_\w{30,}`. `find_secrets(text) -> list[tuple[int,str]]`.
+- Produces: `python -m trip_team.docs_check` → exit 0 when every stage template (map in skill `submission-docs`) still has all its template `^#` headings in order (template = `git show <first-commit>:<path>`; for `stage3-agents/<agent>/agent.md` it is `_example-agent/agent.md`, title line excluded) and contains no `> תבנית` note. Files still untouched are reported as `pending`, not failures, until `--final`, where an untouched template or a `( … )` placeholder line fails. `check_headings(template: str, current: str) -> list[str]` (missing/out-of-order headings).
 
 - [ ] **Step 1 (Gil): create the repo.** `git clone https://github.com/liraz-place-il/QuestAcademy-Agents.git trip-quest-agents`, create an empty **public** GitHub repo `trip-quest-agents`, then `git remote set-url origin <new-url>` and `git push -u origin main`. Copy the kit files (paths above), then add `CLAUDE.md` and `.claude/` to `.git/info/exclude`. Verify: `git status` doesn't list them.
 - [ ] **Step 2: Write `requirements.txt`**: `langgraph`, `langchain`, `langchain-anthropic`, `pydantic>=2`, `python-dotenv`, `pytest` (unpinned now, pinned with `pip freeze` in Task 11). `pyproject.toml` holds only `[tool.pytest.ini_options] testpaths=["tests"]`. `.gitignore`: `.env`, `venv/`, `.venv/`, `runs/`, `__pycache__/`, `.pytest_cache/`.
 - [ ] **Step 3: venv**: `py -3.11 -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -r requirements.txt` → Expected: installs cleanly.
-- [ ] **Step 4: Failing tests** (`test_world.py`): `World.load()` has 14 transport, 9 hotels, 30 acts · `dow(d('2027-03-13')) == 'sat'` · `trip_dates(load_scenario('s2'))[0] == d('2027-03-11')` and has length 5 · `add_months(d('2027-03-25'), 3) == d('2027-06-25')` · `hours_for(acts['A-ETH-02'], 'fri') == ('08:00','14:00')`. (`test_secrets.py`): `find_secrets('x = "sk-ant-" + "api03-abcdefghijklmnopqrstuv"')` has 1 hit · `find_secrets('ANTHROPIC_API_KEY=')` is empty.
+- [ ] **Step 4: Failing tests** (`test_world.py`): `World.load()` has 14 transport, 9 hotels, 30 acts · `dow(d('2027-03-13')) == 'sat'` · `trip_dates(load_scenario('s2'))[0] == d('2027-03-11')` and has length 5 · `add_months(d('2027-03-25'), 3) == d('2027-06-25')` · `hours_for(acts['A-ETH-02'], 'fri') == ('08:00','14:00')`. (`test_secrets.py`): `find_secrets('x = "sk-ant-" + "api03-abcdefghijklmnopqrstuv"')` has 1 hit · `find_secrets('ANTHROPIC_API_KEY=')` is empty. (`test_docs_check.py`): `check_headings` of `rules.md`'s template vs a copy missing `## מה הוא לא עושה` → 1 item · vs a filled copy with all headings → `[]` · failure-log with an extra `## כשל 4` → `[]` · headings swapped → 1 item.
 - [ ] **Step 5: Run `pytest -q`** → Expected: FAIL (module not found).
-- [ ] **Step 6: Implement** `paths.py`, `world.py`, `secrets_check.py` (scan `git ls-files` output, skip binary).
-- [ ] **Step 7: Run `pytest -q`** → PASS. `python -m trip_team.secrets_check` → exit 0.
+- [ ] **Step 6: Implement** `paths.py`, `world.py`, `secrets_check.py` (scan `git ls-files` output, skip binary), `docs_check.py`.
+- [ ] **Step 7: Run `pytest -q`** → PASS. `python -m trip_team.secrets_check` → exit 0. `python -m trip_team.docs_check` → exit 0 (all `pending`).
 - [ ] **Step 8: Commit** `chore: scaffold trip_team package, world loader, secrets check`.
 
 ---
@@ -163,7 +164,7 @@
 **Interfaces:**
 - Consumes: spec "Team" + routing table, Stage 1 failure log.
 
-- [ ] **Step 1: Write `roles.md`** (Hebrew, load skill `submission-docs`): 3 rows (travel_agent, logistics, itinerary) × the 8 template columns. travel_agent's veto column: "כן, על כל הפרה של אילוץ קשיח שמנוע החוקים מדווח". Under the table, a short section "מנוע החוקים (כלי, לא סוכן)": what it checks, that it decides every verdict, and who uses it. Every "למה הוא קיים" cites a failure number from `failure-log.md`. Delete the example row.
+- [ ] **Step 1: Write `roles.md`** (Hebrew, load skill `submission-docs`): 3 rows (travel_agent, logistics, itinerary) × the 8 template columns. travel_agent's veto column: "כן, על כל הפרה של אילוץ קשיח שמנוע החוקים מדווח". travel_agent's "כלים או נתונים" cell names "מנוע החוקים (קוד, לא סוכן)". No new headings: the rules engine is explained inside `## למה הצוות הזה ולא קטן יותר?` (template map in skill `submission-docs`). Every "למה הוא קיים" cites a failure number from `failure-log.md`. Delete the example row.
 - [ ] **Step 2: "למה הצוות הזה ולא קטן יותר?"**: why 3 (within the recommended 3–4). Why hard rules are a code tool and not an agent (D3: a veto must not hallucinate, and code shouldn't be dressed up as an agent). Why accessibility, diet and budget are one rules engine (one place that knows every hard rule, so no traveler is forgotten) instead of 3 more agents. What the LLM adds on top (fix suggestions, ambiguous routing).
 - [ ] **Step 3: `team-diagram.md`**: Mermaid star topology (all edges via travel_agent, labeled with message types). The rules engine is drawn as a tool box (dashed edge, `[(מנוע חוקים)]`) attached to travel_agent only. Add a second Mermaid with the veto routing table.
 - [ ] **Step 4 (Gil): review the design.** Gil reads both files and approves or changes them. Any change to roles goes back into the spec before Task 6.
@@ -281,6 +282,6 @@
 
 - [ ] **Step 1: Stage 4 docs** (skill `submission-docs`): `travel-agent.md` (role, full prompt from `prompts/travel_agent.md`, order + dependencies, veto handling, messaging) · `flow.md` (Mermaid of the real graph, including the escalate branch) · `rules.md` (3 rounds, feasible conditions, infeasible conditions + what it returns, what it never does).
 - [ ] **Step 2: READMEs**: root `README.md` = 3–5 lines (what, LangGraph + model, how to run, link to outputs) replacing the template one. `yourProjectCode/README.md` = setup (venv, `.env` from `.env.example`) + "איך מריצים" (3–5 lines). `pip freeze > requirements.txt` (pins).
-- [ ] **Step 3: Final checks**: `pytest -q` → green · `python -m trip_team.secrets_check` → clean · `git status` shows no `.env`, `.venv`, `runs/`, `CLAUDE.md`, `.claude/` · `git ls-files` at the root shows only `README.md`, `.gitignore`, `instructions_and_data/`, `your_solution/` · `validate.py` → "הכול עבר" · walk the `quest2-context` submission checklist.
+- [ ] **Step 3: Final checks**: `pytest -q` → green · `python -m trip_team.secrets_check` → clean · `git status` shows no `.env`, `.venv`, `runs/`, `CLAUDE.md`, `.claude/` · `git ls-files` at the root shows only `README.md`, `.gitignore`, `instructions_and_data/`, `your_solution/` · `python -m trip_team.docs_check --final` → exit 0 · `_example-agent/` deleted · `validate.py` → "הכול עבר" · walk the `quest2-context` submission checklist.
 - [ ] **Step 4: LinkedIn + demo script**: post in Hebrew (problem → architecture → the s4 escalation as the highlight → repo link) and a 2–3 min demo script (s2 run live with a veto in the trace, then s4 escalation).
 - [ ] **Step 5: Commit + push** `docs: stage 4 and submission`. Gil opens the public repo in an incognito window to confirm access, then submits the monday form.
