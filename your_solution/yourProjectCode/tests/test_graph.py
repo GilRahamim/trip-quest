@@ -274,7 +274,45 @@ def test_itinerary_agent_error_is_grounding_veto():
     assert res.ok
     assert seq(ev) == OPENING[:-1] + [("travel_agent", "veto", 1), ("travel_agent", "revise", 2),
                                       ("itinerary", "propose", 2), ("travel_agent", "approve", 2)]
-    assert "grounding" in ev[5]["summary"] or "itinerary" in ev[5]["summary"]
+    from trip_team.agents.itinerary import _gaps
+    err = "itinerary proposal still incomplete: " + "; ".join(_gaps(S2, ItineraryProposal(days=[])))
+    assert ev[5]["summary"] == f"הצעת itinerary לא תקינה: {err}"
+
+
+def test_choose_returning_none_falls_back_to_cheapest():
+    agents = make_agents(Proposer(GOOD))
+    agents.choose = lambda world, scn, screens: None
+    res, ev = run(agents)
+    assert res.ok and res.destination == "ETH"
+    assert ev[2]["summary"].startswith("נבחר היעד ETH (הזול מבין המותרים")
+    assert "לא התקבלה בחירה מה-LLM" in ev[2]["summary"]
+
+
+def test_tradeoffs_fallback_skips_wish_without_traveler_name(monkeypatch):
+    monkeypatch.setattr(ta, "soft_wishes", lambda world, scn, plan: [
+        "איתי ביקש חיי לילה", "המלון לא שקט"])
+
+    def broken(world, scn, wishes, decisions):
+        raise AgentOutputError("bad")
+
+    agents = make_agents(Proposer(GOOD))
+    agents.tradeoffs = broken
+    res, _ = run(agents)
+    assert [(t["traveler_id"], t["issue"]) for t in res.plan["tradeoffs"]] == [
+        ("itai", "איתי ביקש חיי לילה")]
+
+
+def test_build_with_reordered_travelers_uses_full_scenario():
+    seen = []
+
+    def choose(world, scn, screens):
+        seen.append(scn)
+        return DestinationChoice(destination="ETH", reason_he="r")
+
+    agents = make_agents(Proposer(GOOD))
+    agents.choose = choose
+    res = ta.build(W, S2, set(), list(reversed(ALL)), Trace(), agents)
+    assert res.ok and seen[0] is S2
 
 
 def test_choose_outside_allowed_is_overridden():

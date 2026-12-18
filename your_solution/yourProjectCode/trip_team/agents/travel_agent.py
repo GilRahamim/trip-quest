@@ -306,6 +306,7 @@ def make_graph(world: World, scn: dict, trace: Trace, agents: Agents):
     def choose_destination(state):
         allowed = [s for s in state["screens"] if s.allowed]
         names = {s.dest for s in allowed}
+        why = "לא התקבלה בחירה מה-LLM"
         try:
             choice = agents.choose(world, scn, allowed)
         except AgentOutputError as e:
@@ -406,7 +407,7 @@ def make_graph(world: World, scn: dict, trace: Trace, agents: Agents):
         except AgentOutputError:
             tradeoffs = [Tradeoff(traveler_id=_first_named(scn, w), issue=w,
                                   decision="נשאר כאזהרה בתוכנית", reason="לא התקבל הסבר תקין מה-LLM")
-                         for w in wishes]
+                         for w in wishes if _first_named(scn, w) is not None]
         known = set(state["travelers"])
         plan["tradeoffs"] = [_dump(t) for t in tradeoffs if _dump(t)["traveler_id"] in known]
         b = plan["budget"]
@@ -448,7 +449,7 @@ def _first_named(scn: dict, text: str) -> str:
     for t in scn["travelers"]:
         if t["name"] in text:
             return t["id"]
-    return scn["travelers"][0]["id"]
+    return None  # a wish that names no traveler is skipped, never attributed to the first one
 
 
 def build(world: World, scn: dict, relax: set[str], travelers: list[str], trace: Trace,
@@ -457,7 +458,7 @@ def build(world: World, scn: dict, relax: set[str], travelers: list[str], trace:
     → assemble), max 3 rounds. Returns ok=False with the standing violations when it cannot finish;
     escalation and alternatives are the caller's job."""
     everyone = [t["id"] for t in scn["travelers"]]
-    view = scn if list(travelers) == everyone else \
+    view = scn if set(travelers) == set(everyone) else \
         dict(scn, travelers=[t for t in scn["travelers"] if t["id"] in travelers])
     graph = make_graph(world, view, trace, agents)
     state: TripState = {"scenario": view, "relax": frozenset(relax), "travelers": list(travelers),
