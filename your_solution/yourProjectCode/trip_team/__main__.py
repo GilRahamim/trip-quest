@@ -24,6 +24,26 @@ def _cmd_screen(args) -> int:
     return 0
 
 
+def _cmd_check(args) -> int:
+    import json
+    from pathlib import Path
+    from trip_team import rules_engine
+    from trip_team.world import World, load_scenario
+    data = json.loads(Path(args.input).read_text(encoding="utf-8"))
+    world, scn = World.load(), load_scenario(data["scenario_id"])
+    relax = frozenset(data.get("relax") or [])
+    if data.get("plan"):
+        plan = dict(data["plan"])
+        plan.setdefault("destination", data.get("destination"))
+        review = rules_engine.review_plan(world, scn, plan, relax)
+    else:
+        review = rules_engine.review_logistics(world, scn, data["destination"], data["logistics"], relax)
+    Path(args.output).write_text(json.dumps(review.model_dump(), ensure_ascii=False, indent=2),
+                                 encoding="utf-8")
+    print(f"verdict={review.verdict}, {len(review.violations)} violation(s)")
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="trip_team")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -36,6 +56,11 @@ def main(argv=None) -> int:
     p.add_argument("sids", nargs="*")
     p.add_argument("--all", action="store_true")
     p.set_defaults(func=_cmd_screen)
+
+    p = sub.add_parser("check", help="run the rules engine on a logistics proposal or a full plan")
+    p.add_argument("--input", required=True)
+    p.add_argument("--output", required=True)
+    p.set_defaults(func=_cmd_check)
 
     for stream in (sys.stdout, sys.stderr):  # Hebrew-safe on redirected Windows output
         if hasattr(stream, "reconfigure"):
